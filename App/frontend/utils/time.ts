@@ -14,6 +14,24 @@ export {
   contains,
 } from '../../shared/time';
 
+// Bound retained locale/zone combinations while reusing expensive native formatters.
+const FORMATTER_CACHE_LIMIT = 32;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Reuse a native date formatter; invalid locales or zones still throw when constructed. */
+function dateTimeFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = JSON.stringify([locale, options]);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    if (formatters.size === FORMATTER_CACHE_LIMIT) {
+      formatters.delete(formatters.keys().next().value!);
+    }
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Read the browser's timezone setting.
  * @returns Its IANA timezone id, using UTC when the resolved setting is empty.
@@ -28,11 +46,9 @@ export function deviceTimezone() {
  * @returns Localized hour/minute text, including the locale's AM/PM convention.
  */
 export function formatTime(value: string | number, zone: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(value));
+  return dateTimeFormatter(locale, { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(
+    new Date(value),
+  );
 }
 
 /**
@@ -48,17 +64,11 @@ export function formatDay(
   weekly: boolean,
   locale: string,
 ) {
-  if (weekly) {
-    return new Intl.DateTimeFormat(locale, {
-      timeZone: 'UTC',
-      weekday: long ? 'long' : 'short',
-    }).format(new Date(value));
-  }
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
+  return dateTimeFormatter(locale, {
+    timeZone: weekly ? 'UTC' : zone,
     weekday: long ? 'long' : 'short',
-    month: long ? 'long' : 'short',
-    day: 'numeric',
+    month: weekly ? undefined : long ? 'long' : 'short',
+    day: weekly ? undefined : 'numeric',
   }).format(new Date(value));
 }
 
@@ -79,7 +89,7 @@ export function zoneLabel(zone: string, language: Language) {
  */
 export function zoneOffset(zone: string, at = Date.now(), locale: string) {
   return (
-    new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: 'shortOffset' })
+    dateTimeFormatter(locale, { timeZone: zone, timeZoneName: 'shortOffset' })
       .formatToParts(at)
       .find(
         /* Extract the formatted timezone offset rather than a clock or date part. */

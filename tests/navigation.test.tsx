@@ -73,19 +73,13 @@ it('keeps an empty shared-time section compact in all supported languages', () =
   }
 });
 
-/** Undo stays visible while advanced zoom controls start inside a closed disclosure. */
-it('keeps undo accessible and places row-height controls under display options', () => {
+/** Display options remain available after removing selection undo. */
+it('omits undo and keeps row-height controls under display options', () => {
   const html = renderToStaticMarkup(
     <AvailabilityGridTools
       view="personal"
-      editing
-      undos={1}
       zoom={1}
       responderCount={0}
-      onUndo={
-        /* Keep the render fixture's history unchanged. */
-        () => {}
-      }
       onZoomChange={
         /* Keep the render fixture at its initial row height. */
         () => {}
@@ -101,7 +95,7 @@ it('keeps undo accessible and places row-height controls under display options',
       }}
     />,
   );
-  expect(html).toContain('aria-label="Undo selection"');
+  expect(html).not.toContain('aria-label="Undo selection"');
   expect(html).toContain('aria-label="Display options"');
   expect(html).not.toContain('aria-label="Smaller time slots"');
   expect(html).not.toContain('aria-label="Larger time slots"');

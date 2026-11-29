@@ -85,6 +85,11 @@ describe('Node server and browser routes', () => {
     expect(missing.status).toBe(404);
     expect(missing.headers.get('Content-Type')).toContain('application/json');
     expect(missing.headers.get('Cache-Control')).toBe('no-store');
+    expect(missing.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(missing.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(missing.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(missing.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(missing.headers.get('Permissions-Policy')).toBeNull();
   });
   /** Serves page-specific launch metadata without querying the database. */
   it('serves page-specific launch metadata without querying the database', async () => {
@@ -148,11 +153,11 @@ describe('Node server and browser routes', () => {
           error: 'Please make changes from the Whenkin website.',
         });
       }
-      // A valid Origin reaches validation or routing, rather than failing the origin gate.
+      // A valid Origin reaches the object-body check or routing, not the origin gate.
       const allowed = await app.request('http://localhost/api/events', {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: '[]',
       });
       expect(allowed.status).toBe(method === 'POST' ? 400 : 404);
     },
@@ -163,15 +168,14 @@ describe('Node server and browser routes', () => {
     const app = createApp(database, { publicOrigin: 'https://whenkin.example' });
 
     /**
-     * Send a creation request with the origin being checked.
-     * @returns The creation request response for the supplied origin, including validation
-     * error statuses.
+     * Send an array body so an allowed origin reaches the object-body check.
+     * @returns The body error for an allowed origin, or an origin rejection.
      */
     const request = (origin: string) =>
       app.request('http://app:3000/api/events', {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },
-        body: '{}',
+        body: '[]',
       });
 
     expect((await request('https://whenkin.example')).status).toBe(400);

@@ -129,8 +129,15 @@ describe('shared events and common ground', () => {
    * window.
    */
   it('creates without a meeting length, including a single 30-minute event window', async () => {
-    const created = await create({ endTime: '09:30', organizer_name: '' });
+    const created = await create({
+      title: '  Team together  ',
+      description: '  Meeting notes  ',
+      endTime: '09:30',
+      organizer_name: '',
+    });
     const event = await get(created.id);
+    expect(event.title).toBe('Team together');
+    expect(event.description).toBe('Meeting notes');
     expect(event.organizer_name).toBe('');
     expect(Date.parse(event.windows[0].end) - Date.parse(event.windows[0].start)).toBe(30 * 60000);
     expect(event.slot_minutes).toBe(30);
@@ -138,33 +145,47 @@ describe('shared events and common ground', () => {
     expect(event).not.toHaveProperty('is_organizer');
     expect(event).not.toHaveProperty('admin_hash');
     expect(event).not.toHaveProperty('final_start');
-    expect((await request('/events', 'POST', { ...input, title: '' })).status).toBe(400);
+    expect((await request('/events', 'POST', { ...input, title: '' })).status).toBe(503);
+    expect((await pg.query('SELECT id FROM events')).rows).toHaveLength(1);
   });
-  /** Store and reload future dates through 9999; reject dates outside the supported range. */
-  it(
-    'stores future dates through 9999 and rejects unsupported dates and ' + 'UTC overflow',
-    async () => {
-      for (const value of ['2028-02-29', '2070-12-31', '9999-12-31']) {
-        const created = await request('/events', 'POST', { ...input, dates: [value] });
-        expect(created.status).toBe(201);
-        const event = await get((await created.json()).id);
-        expect(event.windows[0].start.slice(0, 4)).toBe(value.slice(0, 4));
-      }
-      for (const date of ['2025-12-31', '10000-01-01', '2070.5-01-01']) {
-        expect((await request('/events', 'POST', { ...input, dates: [date] })).status).toBe(400);
-      }
-      const overflow = await request('/events', 'POST', {
-        ...input,
-        dates: ['9999-12-31'],
-        startTime: '23:00',
-        endTime: '24:00',
-      });
-      expect(overflow.status).toBe(400);
-      expect(await overflow.json()).toMatchObject({
-        error: 'Choose times within the supported year range.',
-      });
-    },
-  );
+  /** Convert parseable dates without repeating calendar limits; keep conversion bounds. */
+  it('stores parseable dates and rejects conversion failures and UTC overflow', async () => {
+    for (const value of ['2025-12-31', '2028-02-29', '2070-12-31', '9999-12-31']) {
+      const created = await request('/events', 'POST', { ...input, dates: [value] });
+      expect(created.status).toBe(201);
+      const event = await get((await created.json()).id);
+      expect(event.windows[0].start.slice(0, 4)).toBe(value.slice(0, 4));
+    }
+    for (const date of ['10000-01-01', '2070.5-01-01']) {
+      expect((await request('/events', 'POST', { ...input, dates: [date] })).status).toBe(400);
+    }
+    const overflow = await request('/events', 'POST', {
+      ...input,
+      dates: ['9999-12-31'],
+      startTime: '23:00',
+      endTime: '24:00',
+    });
+    expect(overflow.status).toBe(400);
+    expect(await overflow.json()).toMatchObject({
+      error: 'Choose times within the supported year range.',
+    });
+  });
+  /** Direct requests keep database-accepted selections instead of rechecking picker rules. */
+  it('leaves selection counts, duplicate dates, and weekday choices to the form', async () => {
+    const dates = Array.from(
+      { length: 32 },
+      /* Offer more dates than the browser calendar allows, then repeat the first one. */
+      (_, index) => new Date(Date.UTC(2030, 0, index + 1)).toISOString().slice(0, 10),
+    );
+    const dated = await create({ timezone: 'UTC', dates: [...dates, dates[0]] });
+    expect((await get(dated.id)).windows).toHaveLength(33);
+    const weekly = await create({ schedule_mode: 'weekdays', weekdays: [8, 1, 1], dates: [] });
+    const encoded = (await get(weekly.id)).windows.map(
+      /* Read fixed-week dates to verify weekday encoding still runs. */
+      (window) => window.start.slice(0, 10),
+    );
+    expect(encoded).toEqual(['2000-01-03', '2000-01-03', '2000-01-10']);
+  });
   /**
    * Shows the same group responses and matches with a shared link or an
    * old organizer token.
@@ -302,7 +323,12 @@ describe('response editing and validation', () => {
       const person = await respond(created.id, event.windows);
       await query("UPDATE responses SET edit_hash='legacy-unused-hash' WHERE id=$1", [person.id]);
       const path = `/events/${created.id}/responses/${person.id}`;
-      const payload = { name: 'Updated Sam', timezone: 'Europe/London', ranges: [], revision: 1 };
+      const payload = {
+        name: '  Updated Sam  ',
+        timezone: 'Europe/London',
+        ranges: [],
+        revision: 1,
+      };
       expect((await request(path, 'PUT', payload)).status).toBe(200);
       expect((await request(path, 'PUT', { ...payload, ranges: event.windows })).status).toBe(409);
       expect((await get(created.id)).responses[0]).toMatchObject({
@@ -347,72 +373,118 @@ describe('response editing and validation', () => {
     },
   );
   /**
-   * Checks schedule revisions and rejects forged ranges without destroying
-   * saved data.
+   * Preserve schedule conflicts while letting PostgreSQL accept out-of-window ranges.
    */
-  it(
-    'checks schedule revisions and rejects forged ranges without ' + 'destroying saved data',
-    async () => {
-      const created = await create();
-      const event = await get(created.id);
+  it('checks schedule revisions and passes availability directly to the database', async () => {
+    const created = await create();
+    const event = await get(created.id);
+    expect(
+      (
+        await request(`/events/${created.id}/responses`, 'POST', {
+          name: 'Sam',
+          timezone: 'UTC',
+          schedule_revision: 9,
+          ranges: [],
+        })
+      ).status,
+    ).toBe(409);
+    const outside = await request(`/events/${created.id}/responses`, 'POST', {
+      name: 'Sam',
+      timezone: 'UTC',
+      ranges: [{ start: '2000-01-01T00:00Z', end: '2000-01-01T00:15Z' }],
+    });
+    expect(outside.status).toBe(201);
+    const stored = (await get(created.id)).responses[0].ranges[0];
+    expect(Date.parse(stored.start)).toBe(Date.parse('2000-01-01T00:00Z'));
+    expect(Date.parse(stored.end)).toBe(Date.parse('2000-01-01T00:15Z'));
+    const person = await respond(created.id, event.windows);
+    expect(person.revision).toBe(1);
+  });
+  /** Database timestamp and ordering constraints reject writes without changing saved data. */
+  it('uses database constraints to reject invalid ranges on creation and updates', async () => {
+    const existingEvent = await create();
+    const event = await get(existingEvent.id);
+    const person = await respond(existingEvent.id, event.windows);
+    const before = await get(existingEvent.id);
+    const newEvent = await create();
+    for (const ranges of [
+      [{ start: '2030-01-15T10:00Z', end: '2030-01-15T09:00Z' }],
+      [{ start: '2030-01-15T09:00Z', end: '2030-01-15T09:00Z' }],
+      [{ start: 'not-a-date', end: '2030-01-15T09:00Z' }],
+      [{ start: '2030-01-15T09:00Z', end: null }],
+      'not-an-array',
+    ]) {
+      const payload = { name: 'Changed', timezone: 'UTC', ranges, revision: 1 };
+      expect((await request(`/events/${newEvent.id}/responses`, 'POST', payload)).status).toBe(503);
+      expect((await get(newEvent.id)).responses).toEqual([]);
       expect(
-        (
-          await request(`/events/${created.id}/responses`, 'POST', {
-            name: 'Sam',
-            timezone: 'UTC',
-            schedule_revision: 9,
-            ranges: [],
-          })
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await request(`/events/${created.id}/responses`, 'POST', {
-            name: 'Sam',
-            timezone: 'UTC',
-            ranges: [{ start: '2000-01-01T00:00Z', end: '2000-01-01T00:15Z' }],
-          })
-        ).status,
-      ).toBe(400);
-      const person = await respond(created.id, event.windows);
-      expect(person.revision).toBe(1);
-    },
-  );
-  /**
-   * Rejects cross-origin writes, malformed bodies, invalid dates, and
-   * invalid time zones.
-   */
-  it(
-    'rejects cross-origin writes, malformed bodies, invalid dates, and ' + 'invalid time zones',
-    async () => {
-      expect(
-        (
-          await app.request(
-            'http://localhost/api/events',
-            {
-              method: 'POST',
-              headers: { Origin: 'https://elsewhere.example' },
-              body: JSON.stringify(input),
-            },
-            {},
-          )
-        ).status,
-      ).toBe(403);
-      expect(
-        (await app.request('http://localhost/api/events', { method: 'POST', body: '{' }, {}))
+        (await request(`/events/${existingEvent.id}/responses/${person.id}`, 'PUT', payload))
           .status,
-      ).toBe(400);
-      for (const extra of [
-        { timezone: 'not-a-zone' },
-        { endTime: '08:00' },
-        { dates: ['2026-02-31'] },
-        { schedule_mode: 'monthly' },
-      ]) {
-        expect((await request('/events', 'POST', { ...input, ...extra })).status).toBe(400);
-      }
-      expect((await request('/events/not-an-id')).status).toBe(404);
-    },
-  );
+      ).toBe(503);
+      expect((await get(existingEvent.id)).responses).toEqual(before.responses);
+    }
+  });
+  /** Roll back reply metadata and old ranges when availability insertion fails. */
+  it('rolls back both creation and updates when saving availability fails', async () => {
+    const existingEvent = await create();
+    const before = await get(existingEvent.id);
+    const person = await respond(existingEvent.id, before.windows);
+    const saved = await get(existingEvent.id);
+    const newEvent = await create();
+    await pg.exec(`
+CREATE FUNCTION reject_test_availability() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Simulated availability insert failure';
+END;
+$$;
+CREATE TRIGGER reject_test_availability BEFORE INSERT ON availability
+FOR EACH ROW EXECUTE FUNCTION reject_test_availability();
+`);
+    try {
+      const payload = { name: 'Changed', timezone: 'UTC', ranges: before.windows, revision: 1 };
+      expect((await request(`/events/${newEvent.id}/responses`, 'POST', payload)).status).toBe(503);
+      expect((await get(newEvent.id)).responses).toEqual([]);
+      expect(
+        (await request(`/events/${existingEvent.id}/responses/${person.id}`, 'PUT', payload))
+          .status,
+      ).toBe(503);
+      expect((await get(existingEvent.id)).responses).toEqual(saved.responses);
+    } finally {
+      await pg.exec(`
+DROP TRIGGER reject_test_availability ON availability;
+DROP FUNCTION reject_test_availability();
+`);
+    }
+  });
+  /**
+   * Keep origin/body checks, conversion errors, and the existing database constraints.
+   */
+  it('keeps request checks and delegates form rules to storage', async () => {
+    expect(
+      (
+        await app.request(
+          'http://localhost/api/events',
+          {
+            method: 'POST',
+            headers: { Origin: 'https://elsewhere.example' },
+            body: JSON.stringify(input),
+          },
+          {},
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await app.request('http://localhost/api/events', { method: 'POST', body: '{' }, {})).status,
+    ).toBe(400);
+    for (const extra of [{ timezone: 'not-a-zone' }, { dates: ['2026-02-31'] }]) {
+      expect((await request('/events', 'POST', { ...input, ...extra })).status).toBe(400);
+    }
+    for (const extra of [{ endTime: '08:00' }, { schedule_mode: 'monthly' }]) {
+      expect((await request('/events', 'POST', { ...input, ...extra })).status).toBe(503);
+    }
+    expect((await pg.query('SELECT id FROM events')).rows).toHaveLength(0);
+    expect((await request('/events/not-an-id')).status).toBe(404);
+  });
 });
 
 /** Group the one-year expiry and manual cleanup checks. */

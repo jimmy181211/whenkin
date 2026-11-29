@@ -13,7 +13,7 @@ export class WriteLimiter {
    * Count this write against the client's current window.
    * @returns A success flag; false means the write or client-tracking limit was reached.
    */
-  async limit({ key }: { key: string }) {
+  limit({ key }: { key: string }) {
     const time = this.now();
     let current = this.windows.get(key);
     if (!current || current.ends <= time) {

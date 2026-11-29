@@ -1,6 +1,6 @@
-/** Presents grid view, zoom, undo, day navigation, and heatmap controls. */
+/** Presents grid view, zoom, day navigation, and heatmap controls. */
 import { useLanguage } from '../i18n/LanguageProvider';
-import { ChevronLeft, ChevronRight, Undo2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import GridDisplayOptions from './GridDisplayOptions';
 import './availability-grid-tools.css';
 
@@ -17,9 +17,6 @@ type GridPaging = {
 type AvailabilityGridToolsProps = {
   view: 'personal' | 'group';
   onViewChange?: (view: 'personal' | 'group') => void;
-  editing: boolean;
-  undos: number;
-  onUndo: () => void;
   zoom: number;
   onZoomChange: (zoom: number) => void;
   paging: GridPaging;
@@ -28,15 +25,12 @@ type AvailabilityGridToolsProps = {
 
 /**
  * Grid toolbar component. Requests changes through callbacks without owning
- * selection history or viewport state. Group view shows the responder-count scale.
- * @returns View/zoom/undo controls, optional date paging, and the group legend.
+ * viewport state. Group view shows the responder-count scale.
+ * @returns View/zoom controls, optional date paging, and the group legend.
  */
 export default function AvailabilityGridTools({
   view,
   onViewChange,
-  editing,
-  undos,
-  onUndo,
   zoom,
   onZoomChange,
   paging,
@@ -76,15 +70,6 @@ export default function AvailabilityGridTools({
           </div>
         </div>
         <div className="grid-tool-actions">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('Undo selection')}
-            disabled={!editing || !undos}
-            onClick={onUndo}
-          >
-            <Undo2 size={17} />
-          </button>
           <GridDisplayOptions zoom={zoom} onZoomChange={onZoomChange} />
         </div>
         {paging.totalDays > paging.daysPerPage && (

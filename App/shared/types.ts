@@ -25,7 +25,7 @@ export type MeetingEvent = {
   schedule_mode?: 'dates' | 'weekdays';
   /** Saved selection granularity; missing metadata belongs to the legacy 15-minute format. */
   slot_minutes?: 15 | 30;
-  /** All times offered by the event; a response must stay inside these windows. */
+  /** Times offered by the event, used by the frontend to build selectable slots. */
   windows: TimeRange[];
   responses: ResponseData[];
   /** Version of the offered schedule, checked separately from reply revisions. */

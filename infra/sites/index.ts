@@ -8,8 +8,8 @@ import type { Database } from '../../App/backend/db/types.js';
 import { pageRoute } from '../../App/shared/routes.js';
 import { documentWithManifest } from '../../App/backend/web-manifest.js';
 
-// Keep the current Sites/Neon deployment working until the EC2 cutover.
-// The API uses the same Express app and SQL as the Node deployment.
+// Share this Worker runtime between standalone Cloudflare and existing Sites hosting.
+// Both use the same Express app and SQL as the Node deployment.
 const database: Database = {
   /**
    * Run parameterized SQL through the current host's HTTP database adapter.
@@ -89,7 +89,6 @@ export default {
     response.headers.set('X-Content-Type-Options', 'nosniff');
     response.headers.set('Referrer-Policy', 'no-referrer');
     response.headers.set('X-Frame-Options', 'DENY');
-    response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     response.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     response.headers.set(
       'Cache-Control',

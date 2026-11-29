@@ -65,7 +65,8 @@ export const zhLegalDocuments: Record<LegalKind, LegalDocument> = {
         title: '谁能访问数据',
         paragraphs: [
           '任何持有活动链接的人都能查看活动详情和全部回复，并修改或删除任意回复。此规则同样适用于已有活动；网站不提供私人编辑链接。',
-          '获授权的管理员和提供商可为运营、安全、支持或法律义务访问数据。ChatGPT Sites 托管网站，Neon PostgreSQL ' +
+          '获授权的管理员和提供商可为运营、安全、支持或法律义务访问数据。网站由 Cloudflare Workers 或 ChatGPT Sites 托管，' +
+            'Neon PostgreSQL ' +
             '保存数据。提供商可能在美国或隐私规则不同的其他国家处理数据。',
         ],
       },

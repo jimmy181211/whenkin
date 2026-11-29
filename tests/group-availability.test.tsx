@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AvailabilityGrid from '../App/frontend/components/AvailabilityGrid';
 import SlotDetails from '../App/frontend/components/SlotDetails';
 import Toast from '../App/frontend/components/Toast';
+import { allSlots } from '../App/frontend/utils/time';
 import {
   groupAvailability,
   availabilityColor,
@@ -45,6 +46,59 @@ afterEach(
 );
 /** Group the group availability checks. */
 describe('group availability', () => {
+  /** Compare direct inspection with saved-slot expansion across gaps and misaligned ranges. */
+  it('preserves slot alignment, overlaps and incomplete trailing slots', () => {
+    let seed = 42;
+
+    /** Generate repeatable offsets without relying on wall-clock time or random seeds. */
+    const next = () => (seed = (seed * 1664525 + 1013904223) >>> 0);
+
+    for (const duration of [900000, 1800000]) {
+      for (let trial = 0; trial < 100; trial++) {
+        const people = Array.from(
+          { length: 3 },
+          /** Include overlapping, separated and empty saved ranges in each fixture. */
+          (_, id) => ({
+            ...event.responses[0],
+            id: String(id),
+            ranges: Array.from(
+              { length: next() % 6 },
+              /** Quarter-hour starts can be misaligned with a new event's half-hour slots. */
+              () => {
+                const start = (next() % 12) * 15;
+                return range(start, start + (next() % 100));
+              },
+            ),
+          }),
+        );
+        const stamps = Array.from(
+          { length: next() % 5 },
+          /** Also inspect gaps, duplicate starts and starts outside the offered ranges. */
+          () => stamp + (next() % 16) * 900000,
+        );
+        const expected = people.map(
+          /** Use the original saved-slot expansion as an independent equivalence reference. */
+          (person) => {
+            const selected = new Set(allSlots(person.ranges, duration));
+            const count = stamps.filter(
+              /** Count each requested start using the original inspection rule. */
+              (start) => selected.has(start),
+            ).length;
+            const available = stamps.length > 0 && count === stamps.length;
+            return { person, available, partial: count > 0 && !available };
+          },
+        );
+        expect(inspectAvailability(people, stamps, duration)).toEqual({
+          responders: expected,
+          availableCount: expected.filter(
+            /** Only complete matches contribute to the available-person count. */
+            (person) => person.available,
+          ).length,
+        });
+      }
+    }
+  });
+
   /**
    * Highlights all shared portions without painting an unavailable
    * half-slot or changing the personal selection.
@@ -91,31 +145,32 @@ describe('group availability', () => {
     },
   );
   /**
-   * Lists full-block availability separately from partial and empty
-   * responses.
+   * Keeps full, partial, and empty responses in input order with their display states.
    */
-  it('lists full-block availability separately from partial and empty responses', () => {
+  it('reports full, partial and empty responses in input order', () => {
     const inspected = inspectAvailability(
       [...event.responses, { id: 'C', name: 'C', timezone: 'UTC', revision: 1, ranges: [] }],
       [stamp, stamp + 900000],
     );
     expect(
-      inspected.available.map(
-        /* Compare fully available responders by id. */
-        (p) => p.id,
-      ),
-    ).toEqual(['A']);
-    expect(
-      inspected.unavailable.map(
-        /* Compare unavailable responders and their partial-match flags. */
-        (p) => [p.id, p.partial],
+      inspected.responders.map(
+        /* Check each responder's identity and mutually exclusive availability flags. */
+        ({ person, available, partial }) => [person.id, available, partial],
       ),
     ).toEqual([
-      ['B', true],
-      ['C', false],
+      ['A', true, false],
+      ['B', false, true],
+      ['C', false, false],
     ]);
-    expect(inspectAvailability(event.responses, [stamp + 2700000]).available).toEqual([]);
-    expect(inspectAvailability([], [stamp])).toEqual({ available: [], unavailable: [] });
+    expect(inspected.availableCount).toBe(1);
+    expect(inspectAvailability(event.responses, [stamp + 2700000]).availableCount).toBe(0);
+    expect(inspectAvailability([], [stamp])).toEqual({ responders: [], availableCount: 0 });
+    expect(inspectAvailability(event.responses, []).responders).toEqual(
+      event.responses.map(
+        /** An empty inspection never marks a response as fully or partly available. */
+        (person) => ({ person, available: false, partial: false }),
+      ),
+    );
   });
 
   /** Shows responder names and marks partial availability in each language. */

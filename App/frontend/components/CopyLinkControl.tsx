@@ -35,18 +35,12 @@ export default function CopyLinkControl({
         className={inputClassName}
         readOnly
         value={value}
-        onFocus={
-          /** Select the full URL for manual copying. */
-          (event) => event.target.select()
-        }
+        onFocus={(event) => event.target.select()}
       />
       <button
         type="button"
         className={`button primary ${buttonClassName}`.trim()}
-        onClick={
-          /** Invoke the caller's clipboard action and feedback handling. */
-          () => void onCopy()
-        }
+        onClick={() => void onCopy()}
       >
         {copied ? <Check size={17} /> : <Copy size={17} />}
         {copied ? copiedLabel : copyLabel}

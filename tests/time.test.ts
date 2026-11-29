@@ -1,14 +1,78 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   allSlots,
   contains,
+  formatDay,
+  formatTime,
   gridModel,
   localDate,
   localToUTC,
   SLOT,
   slotsToRanges,
+  zoneOffset,
 } from '../App/frontend/utils/time';
-import { validateRanges } from '../App/backend/shared/validation';
+
+/** Reusing formatters must preserve native labels, zones and date-specific daylight saving. */
+describe('native date formatting', () => {
+  /** Compare both languages, weekly labels and DST instants against the browser API. */
+  it('keeps native date, time and offset output across repeated calls', () => {
+    for (const locale of ['en-US', 'zh-CN']) {
+      for (const zone of ['UTC', 'America/Los_Angeles', 'Asia/Kathmandu']) {
+        for (const value of ['2027-01-15T09:15Z', '2027-07-15T09:15Z']) {
+          expect(formatTime(value, zone, locale)).toBe(
+            new Intl.DateTimeFormat(locale, {
+              timeZone: zone,
+              hour: 'numeric',
+              minute: '2-digit',
+            }).format(new Date(value)),
+          );
+          expect(zoneOffset(zone, Date.parse(value), locale)).toBe(
+            new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: 'shortOffset' })
+              .formatToParts(Date.parse(value))
+              .find(
+                /** Read the offset independently of the application's formatter cache. */
+                (part) => part.type === 'timeZoneName',
+              )?.value ?? '',
+          );
+          for (const long of [false, true]) {
+            for (const weekly of [false, true]) {
+              const options: Intl.DateTimeFormatOptions = weekly
+                ? { timeZone: 'UTC', weekday: long ? 'long' : 'short' }
+                : {
+                  timeZone: zone,
+                  weekday: long ? 'long' : 'short',
+                  month: long ? 'long' : 'short',
+                  day: 'numeric',
+                };
+              expect(formatDay(value, zone, long, weekly, locale)).toBe(
+                new Intl.DateTimeFormat(locale, options).format(new Date(value)),
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  /** Multiple labels with the same options should construct only one native formatter. */
+  it('reuses a formatter without caching the formatted clock value', () => {
+    const NativeFormatter = Intl.DateTimeFormat;
+    const construct = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+      /** Preserve the native constructor's internal state while counting new formatters. */
+      function (locale, options) {
+        return new NativeFormatter(locale, options);
+      },
+    );
+    try {
+      const winter = formatTime('2027-01-15T09:15Z', 'America/Anchorage', 'en-US');
+      const summer = formatTime('2027-07-15T09:15Z', 'America/Anchorage', 'en-US');
+      expect(winter).not.toBe(summer);
+      expect(construct).toHaveBeenCalledOnce();
+    } finally {
+      construct.mockRestore();
+    }
+  });
+});
 
 /** Preserve grid boundaries and occurrence indexes while optimizing slot grouping. */
 describe('30-minute grid grouping', () => {
@@ -189,22 +253,6 @@ describe('whole meetings and compact storage', () => {
         start + 4 * SLOT,
       ),
     ).toBe(false));
-  /** Rejects forged availability outside the event and off-grid times. */
-  it('rejects forged availability outside the event and off-grid times', () => {
-    const windows = [span('2027-01-15T18:00Z', '2027-01-15T19:00Z')];
-    expect(
-      /* Submit a range outside the fixture event to verify rejection. */
-      () => validateRanges([span('2027-01-15T17:00Z', '2027-01-15T18:00Z')], windows),
-    ).toThrow();
-    expect(
-      /* Submit a misaligned range to verify complete-slot validation. */
-      () => validateRanges([span('2027-01-15T18:01Z', '2027-01-15T18:16Z')], windows),
-    ).toThrow();
-    expect(
-      /* Submit timestamps without offsets to verify timezone validation. */
-      () => validateRanges([span('2027-01-15T18:00', '2027-01-15T18:15')], windows),
-    ).toThrow();
-  });
 });
 
 /** Group the 30-minute display with 15-minute storage checks. */

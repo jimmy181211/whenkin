@@ -1,5 +1,6 @@
 {
   "name": "whenkin",
+  "workers_dev": true,
   "main": "./infra/sites/index.ts",
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],

@@ -7,16 +7,13 @@ import CopyLinkControl from '../CopyLinkControl';
 /** Shareable URL, copy feedback, and actions supplied by the event page. */
 type Props = {
   eventLink: string;
-  copied: string;
+  copied: boolean;
   onClose: () => void;
-  onCopy: (value: string, label: string) => Promise<void>;
+  onCopy: () => Promise<void>;
 };
 
 /**
  * Event-sharing dialog component with a copyable URL and clipboard feedback.
- * @param copied - Label of the link last copied; "event" shows success
- * feedback.
- *
  * @returns A sharing dialog with the event URL, copy action, and close
  * control.
  */
@@ -38,13 +35,10 @@ export default function ShareEventDialog({ eventLink, copied, onClose, onCopy }:
         id={id}
         value={eventLink}
         inputClassName="share-link-input"
-        copied={copied === 'event'}
+        copied={copied}
         copyLabel={t('Copy Event Link')}
         copiedLabel={t('Link Copied')}
-        onCopy={
-          /** Preserve the event page's clipboard action and feedback owner. */
-          () => onCopy(eventLink, 'event')
-        }
+        onCopy={onCopy}
       />
     </ModalSurface>
   );

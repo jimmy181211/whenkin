@@ -60,7 +60,6 @@ export const messages: Record<string, string> = {
   'This event has expired or could not be found.': '活动已过期或无法找到。',
   'Check the link with your organizer, or create a new event.':
     '请向组织者确认链接，或新建一个活动。',
-  'For details about data retention, see our policies.': '有关数据保留的详情，请查看以下政策。',
   'This event could not be found. It may have expired.': '找不到此活动，可能已过期。',
 
   Month: '月份',
@@ -153,7 +152,6 @@ export const messages: Record<string, string> = {
   'Copy did not work. Select the link in the sharing panel and copy it manually.':
     '复制失败。请在分享窗口中选中链接并手动复制。',
   'Your availability grid': '你的空闲时间表',
-  'Undo selection': '撤销选择',
   'Smaller time slots': '缩小时间格',
   'Larger time slots': '放大时间格',
   'Previous days': '前几天',

@@ -4,6 +4,21 @@ import { Problem, checkId } from './validation.js';
 import { commonGround } from './common-ground.js';
 import { EVENT_EXPIRED_MESSAGE } from '../../shared/event-limits.js';
 
+/** Require a reply in this event or throw 404; callers validate ids and recheck writes. */
+export async function requireEventResponse(
+  database: Database,
+  eventId: string,
+  responseId: string,
+) {
+  const rows = await database.query('SELECT id FROM responses WHERE id=$1 AND event_id=$2', [
+    responseId,
+    eventId,
+  ]);
+  if (!rows.length) {
+    throw new Problem(404, 'This response could not be found. Refresh the group and try again.');
+  }
+}
+
 /**
  * Read an active event; throw Problem for missing or expired links.
  * @param includeResponses - Also load replies and calculate everyone's free time.

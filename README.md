@@ -156,3 +156,6 @@ the hosted website. Release the configurable retention feature only after applyi
 the target database.
 
 Source: https://github.com/jimmy181211/whenkin
+
+Deploy the same frontend and API to your Cloudflare account using the
+[Cloudflare Workers instructions](docs/cloudflare.md).

@@ -62,19 +62,19 @@ export default function EventPage({ id }: { id: string }) {
     setError,
   } = useEventResponse(id);
   const [share, setShare] = useState(false);
-  // Link label used for temporary copy feedback; empty means no success indicator.
-  const [copied, setCopied] = useState('');
+  // Show copy success briefly, then restore the button's normal label.
+  const [copied, setCopied] = useState(false);
   // Backend intersections: every saved responder is free throughout each range.
   const suggestions = event?.candidates ?? [];
 
-  /** Copy a link and briefly mark its label, or show a manual-copy fallback. */
-  async function copy(value: string, label: string) {
+  /** Copy this event's link, briefly confirm success, or show a manual-copy fallback. */
+  async function copyEventLink() {
     try {
-      await navigator.clipboard.writeText(value);
-      setCopied(label);
+      await navigator.clipboard.writeText(eventLink);
+      setCopied(true);
       setTimeout(
         /* Clear the temporary copied-link success indicator. */
-        () => setCopied(''),
+        () => setCopied(false),
         COPY_FEEDBACK_MS,
       );
     } catch {
@@ -276,7 +276,7 @@ export default function EventPage({ id }: { id: string }) {
               dismissNotice();
             }
           }
-          onCopy={copy}
+          onCopy={copyEventLink}
         />
       )}
     </main>

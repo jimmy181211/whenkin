@@ -25,27 +25,10 @@ export default function SlotDetails({
   inspection: SlotInspection;
 }) {
   const { t, locale } = useLanguage();
-  const { available, unavailable } = inspectAvailability(
+  const { responders, availableCount } = inspectAvailability(
     event.responses,
     inspection.stamps,
     slotDuration(event),
-  );
-  const free = new Set(
-    available.map(
-      /* Collect fully available responder ids for the presence indicators. */
-      (person) => person.id,
-    ),
-  );
-  const partial = new Set(
-    unavailable
-      .filter(
-        /* Select responders available for only part of the inspected block. */
-        (person) => person.partial,
-      )
-      .map(
-        /* Collect those partial-match responder ids. */
-        (person) => person.id,
-      ),
   );
   return (
     <section id="slot-details" className="slot-details" aria-label={t('Availability at This Time')}>
@@ -60,36 +43,30 @@ export default function SlotDetails({
       </p>
       <p className="slot-detail-count">
         {t('{count} of {total} available', {
-          count: available.length,
+          count: availableCount,
           total: event.responses.length,
         })}
       </p>
       <ul className="slot-responders">
-        {event.responses.map(
+        {responders.map(
           /**
            * @returns One responder row with the corresponding availability
            * indicator.
            */
-          (person) => (
+          ({ person, available, partial }) => (
             <li key={person.id}>
               <span className="slot-responder-name">
                 {person.name}
-                {partial.has(person.id) && <small>{t('Partly available')}</small>}
+                {partial && <small>{t('Partly available')}</small>}
               </span>
               <span
-                className={
-                  free.has(person.id) ? 'slot-presence available' : 'slot-presence unavailable'
-                }
+                className={available ? 'slot-presence available' : 'slot-presence unavailable'}
                 role="img"
                 aria-label={t(
-                  free.has(person.id)
-                    ? 'Available'
-                    : partial.has(person.id)
-                      ? 'Partly available'
-                      : 'Unavailable',
+                  available ? 'Available' : partial ? 'Partly available' : 'Unavailable',
                 )}
               >
-                {free.has(person.id) ? (
+                {available ? (
                   <Check size={18} aria-hidden="true" />
                 ) : (
                   <X size={18} aria-hidden="true" />

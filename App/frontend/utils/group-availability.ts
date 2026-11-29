@@ -10,7 +10,7 @@ import type { ResponseData } from '../../shared/types';
 export function groupAvailability(responses: ResponseData[], duration = SLOT) {
   const counts = new Map<number, number>();
   for (const response of responses) {
-    for (const stamp of new Set(allSlots(response.ranges, duration))) {
+    for (const stamp of allSlots(response.ranges, duration)) {
       counts.set(stamp, (counts.get(stamp) ?? 0) + 1);
     }
   }
@@ -31,25 +31,34 @@ export function availabilityColor(count: number, total: number) {
 
 /**
  * Check each responder against all slots in the inspected block.
- * A partial match is not fully available, so it stays in unavailable with partial=true.
+ * Keep the input order and attach each person's full/partial availability directly.
+ * Check only the inspected starts instead of expanding each person's entire schedule.
  * @param stamps - Stored starts of every slot in the block.
  * @param duration - Slot length for this event, in milliseconds; defaults to legacy slots.
- * @returns Separate lists for full matches and unavailable/partial matches.
+ * @returns Responder states and the fully available count; empty blocks have no full matches.
  */
 export function inspectAvailability(responses: ResponseData[], stamps: number[], duration = SLOT) {
-  const available: ResponseData[] = [];
-  const unavailable: (ResponseData & { partial: boolean })[] = [];
-  for (const person of responses) {
-    const selected = new Set(allSlots(person.ranges, duration));
-    const count = stamps.filter(
-      /* Count inspected slots that this responder has selected. */
-      (stamp) => selected.has(stamp),
-    ).length;
-    if (stamps.length && count === stamps.length) {
-      available.push(person);
-    } else {
-      unavailable.push({ ...person, partial: count > 0 });
-    }
-  }
-  return { available, unavailable };
+  let availableCount = 0;
+  const responders = responses.map(
+    /** Determine this person's state once, including legacy partial blocks. */
+    (person) => {
+      const count = stamps.filter(
+        /** Match a complete saved slot, including its alignment to the range start. */
+        (stamp) =>
+          person.ranges.some(
+            /** Overlapping ranges still count this inspected start only once. */
+            ({ start, end }) => {
+              const offset = stamp - Date.parse(start);
+              return offset >= 0 && offset % duration === 0 && stamp + duration <= Date.parse(end);
+            },
+          ),
+      ).length;
+      const available = stamps.length > 0 && count === stamps.length;
+      if (available) {
+        availableCount++;
+      }
+      return { person, available, partial: count > 0 && !available };
+    },
+  );
+  return { responders, availableCount };
 }

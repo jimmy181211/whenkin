@@ -1,5 +1,9 @@
 # Deployment and handoff
 
+For deployment to an organization's Cloudflare Workers account and a `workers.dev` address, see
+[Cloudflare deployment](cloudflare.md). The EC2 instructions below remain available as an
+alternative.
+
 This version targets the organization's existing EC2 server using Docker Compose. The domain can be
 `whenkin.ucsd-cssa.com`; moving to EC2 does not require changing that public name. Configure DNS
 only after a staging deployment and data verification.

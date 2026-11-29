@@ -15,6 +15,7 @@
     "build": "node infra/build.js",
     "build:server": "node infra/build.js server",
     "build:sites": "node infra/build.js sites",
+    "deploy:cloudflare": "pnpm build:sites && wrangler deploy --config wrangler.json",
     "dev:sites": "wrangler dev --config wrangler.json --ip 127.0.0.1 --port 5173",
     "start": "node --env-file-if-exists=.env dist/node/backend/server.js",
     "check": "tsc --noEmit",

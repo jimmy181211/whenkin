@@ -94,7 +94,8 @@ export const enLegalDocuments: Record<LegalKind, LegalDocument> = {
             'delete any response. This includes existing events; there are no private ' +
             'editing links.',
           'Authorized administrators and providers may access data for operations, security, ' +
-            'support, or legal obligations. ChatGPT Sites hosts Whenkin; Neon PostgreSQL ' +
+            'support, or legal obligations. Hosting uses Cloudflare Workers or ChatGPT Sites; ' +
+            'Neon PostgreSQL ' +
             'stores its data. Providers may process data in the United States or other ' +
             'countries with different privacy rules.',
         ],

@@ -117,6 +117,7 @@ export default function LegalPage({ kind }: { kind: LegalKind }) {
           <section className="legal-provider-links" aria-labelledby="providers-title">
             <h2 id="providers-title">{t('Provider Information')}</h2>
             <a href="https://openai.com/policies/privacy-policy/">OpenAI</a>
+            <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>
             <a href="https://neon.com/privacy-policy">Neon</a>
           </section>
         )}

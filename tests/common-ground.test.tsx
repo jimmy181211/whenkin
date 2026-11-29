@@ -280,7 +280,7 @@ describe('shared result and editing UI', () => {
     const html = renderToStaticMarkup(
       <ShareEventDialog
         eventLink="https://whenkin.example/e/shared"
-        copied=""
+        copied={false}
         onClose={
           /* Keep the sharing dialog open for a static markup assertion. */
           () => {}

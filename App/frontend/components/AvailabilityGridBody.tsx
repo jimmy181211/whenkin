@@ -100,7 +100,7 @@ export default function AvailabilityGridBody({
            * dates' time blocks.
            */
           (row, r) => (
-            <GridRow key={row.key}>
+            <div className="grid-row" key={row.key}>
               <div className={`time-label ${row.minute % 60 < 30 ? 'hour-label' : ''}`}>
                 {row.minute % 60 < 30 ? (
                   <>
@@ -130,20 +130,12 @@ export default function AvailabilityGridBody({
                   );
                 },
               )}
-            </GridRow>
+            </div>
           ),
         )}
       </div>
     </div>
   );
-}
-
-/**
- * Layout component that aligns a clock label with its date cells.
- * @returns A grid-row container holding the supplied children.
- */
-function GridRow({ children }: { children: React.ReactNode }) {
-  return <div className="grid-row">{children}</div>;
 }
 
 /**

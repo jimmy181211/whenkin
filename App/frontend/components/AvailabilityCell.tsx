@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/LanguageProvider';
 import { slotDuration, formatDay, formatTime, zoneLabel, type GridCell } from '../utils/time';
 import { availabilityColor } from '../utils/group-availability';
 import { paintSelection } from '../utils/selection';
-import type { MeetingEvent, TimeRange } from '../../shared/types';
+import type { MeetingEvent } from '../../shared/types';
 import type { SlotInspection } from './SlotDetails';
 
 /**
@@ -17,7 +17,8 @@ export type AvailabilityCellContext = {
   weekly: boolean;
   group: boolean;
   selected: Set<number>;
-  highlights: TimeRange[];
+  /** Shared-time bounds in milliseconds; the grid parses each range once. */
+  highlightRanges: [number, number][];
   canEdit: boolean;
   onEditBlocked?: () => void;
   onInspect?: (value: SlotInspection | null) => void;
@@ -25,7 +26,6 @@ export type AvailabilityCellContext = {
   counts: Map<number, number>;
   canonicalStamp: (stamp: number) => number;
   onChange: (selected: Set<number>) => void;
-  rememberSelection: () => void;
 };
 
 /**
@@ -63,7 +63,7 @@ export default function AvailabilityCell({
     weekly,
     group,
     selected,
-    highlights,
+    highlightRanges,
     canEdit,
     onEditBlocked,
     onInspect,
@@ -71,7 +71,6 @@ export default function AvailabilityCell({
     counts,
     canonicalStamp,
     onChange,
-    rememberSelection,
   } = context;
   const cell = cells[0];
   if (!cell) {
@@ -84,57 +83,61 @@ export default function AvailabilityCell({
   }
   // End bounds are exclusive; the final slot contributes its event-specific duration.
   const blockEnd = cells.at(-1)!.stamp + slotDuration(event);
-  const selectedCells = cells.filter(
-    /* Select this block's underlying slots that are marked available. */
-    (c) => selected.has(canonicalStamp(c.stamp)),
+  const stamps = cells.map(
+    /** Resolve stored coordinates once for selection, inspection, and group counts. */
+    (cell) => canonicalStamp(cell.stamp),
   );
+  const selectedCount = group
+    ? 0
+    : stamps.filter(
+      /** Count the stored slots selected within this visible block. */
+      (stamp) => selected.has(stamp),
+    ).length;
   // "active" means the entire visible block is selected, not merely hovered.
-  const active = selectedCells.length === cells.length;
+  const active = selectedCount === cells.length;
   // At least one underlying slot is selected, but the entire block is not.
-  const partial = selectedCells.length > 0 && !active;
+  const partial = selectedCount > 0 && !active;
   const inspected =
     group &&
     inspection &&
-    cells.some(
+    stamps.some(
       /* Check whether the open inspection includes a slot in this block. */
-      (c) => inspection.stamps.includes(canonicalStamp(c.stamp)),
+      (stamp) => inspection.stamps.includes(stamp),
     );
-  const highlightedCells = cells.map(
-    /** Determine shared-time highlighting separately for each underlying slot. */
-    (c) =>
-      group &&
-      highlights.some(
-        /** Check whether this stored slot starts inside a shared free-time range. */
-        (range) =>
-          canonicalStamp(c.stamp) >= Date.parse(range.start) &&
-          canonicalStamp(c.stamp) < Date.parse(range.end),
-      ),
-  );
+  const highlightedCells = group
+    ? stamps.map(
+      /** Determine shared-time highlighting separately for each underlying slot. */
+      (stamp) =>
+        highlightRanges.some(
+          /** Check whether this stored slot starts inside a shared free-time range. */
+          ([start, end]) => stamp >= start && stamp < end,
+        ),
+    )
+    : [];
   // A partial shared-time highlight needs different styling from a fully matched block.
   const highlighted = highlightedCells.some(Boolean);
   const fullyHighlighted = highlightedCells.every(Boolean);
-  const cellCounts = cells.map(
-    /* Look up available-person counts for this block's slots, defaulting to zero. */
-    (c) => counts.get(canonicalStamp(c.stamp)) ?? 0,
-  );
-  // A block may contain different counts, so its label can show a range (e.g. 1–2).
-  const minimum = Math.min(...cellCounts);
-  const maximum = Math.max(...cellCounts);
-  const groupLabel = t('{count} of {total} available', {
-    count: minimum === maximum ? minimum : `${minimum}–${maximum}`,
-    total: event.responses.length,
-  });
+  const cellCounts = group
+    ? stamps.map(
+      /* Look up available-person counts for this block's slots, defaulting to zero. */
+      (stamp) => counts.get(stamp) ?? 0,
+    )
+    : [];
   const dateLabel = formatDay(cell.stamp, clockZone, false, weekly, locale);
   const timeLabel =
     formatTime(cell.stamp, clockZone, locale) + '–' + formatTime(blockEnd, clockZone, locale);
   const timezoneLabel = weekly ? zoneLabel(zone, language) : 'UTC' + cell.offset;
-  let availabilityLabel = groupLabel;
-  if (!group) {
-    if (partial) {
-      availabilityLabel = t('Partly available');
-    } else {
-      availabilityLabel = t(active ? 'Available' : 'not selected');
-    }
+  let availabilityLabel: string;
+  if (group) {
+    // Legacy half-blocks can have different counts, so show their range.
+    const minimum = Math.min(...cellCounts);
+    const maximum = Math.max(...cellCounts);
+    availabilityLabel = t('{count} of {total} available', {
+      count: minimum === maximum ? minimum : `${minimum}–${maximum}`,
+      total: event.responses.length,
+    });
+  } else {
+    availabilityLabel = t(partial ? 'Partly available' : active ? 'Available' : 'not selected');
   }
   // Screen readers receive the same date, time, zone, and state as before.
   const label = dateLabel + ', ' + timeLabel + ', ' + timezoneLabel + ', ' + availabilityLabel;
@@ -155,10 +158,7 @@ export default function AvailabilityCell({
   function inspectSlot(anchor: HTMLButtonElement) {
     onInspect?.({
       anchor,
-      stamps: cells.map(
-        /* Use stored slot coordinates when requesting responder details. */
-        (c) => canonicalStamp(c.stamp),
-      ),
+      stamps,
       range: { start: new Date(cell.stamp).toISOString(), end: new Date(blockEnd).toISOString() },
     });
   }
@@ -192,7 +192,7 @@ export default function AvailabilityCell({
           ? { background }
           : partial
             ? ({
-              '--selection-half': selected.has(canonicalStamp(cell.stamp)) ? 'bottom' : 'top',
+              '--selection-half': selected.has(stamps[0]) ? 'bottom' : 'top',
             } as React.CSSProperties)
             : undefined
       }
@@ -223,7 +223,7 @@ export default function AvailabilityCell({
         }
       }
       onKeyDown={
-        /* Toggle this personal block with Space or Enter and retain undo history. */
+        /* Toggle this personal block with Space or Enter. */
         (e) => {
           if (e.key !== ' ' && e.key !== 'Enter') {
             return;
@@ -236,17 +236,7 @@ export default function AvailabilityCell({
             onEditBlocked?.();
             return;
           }
-          rememberSelection();
-          onChange(
-            paintSelection(
-              selected,
-              cells.map(
-                /* Convert keyboard-selected slots back to saved coordinates. */
-                (c) => canonicalStamp(c.stamp),
-              ),
-              selectedCells.length > 0,
-            ),
-          );
+          onChange(paintSelection(selected, stamps, selectedCount > 0));
         }
       }
     >

@@ -109,8 +109,8 @@ export default function CreateEventPage() {
 
   /**
    * Check the name, API readiness, selected days, and time order before submitting.
-   * Send local dates/clock times with the event timezone; the backend validates and
-   * converts them to stored windows. Open the reply page only after a successful save.
+   * Send local dates/clock times with the event timezone for conversion to stored windows.
+   * Open the reply page only after a successful save.
    */
   async function create(e: React.FormEvent) {
     e.preventDefault();

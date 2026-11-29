@@ -71,7 +71,7 @@ export const shortcutCopy = {
       windows: 'Windows · other browsers',
       mac: 'Mac · Safari',
     },
-    tutorial: 'Open official tutorial (new tab)',
+    tutorial: 'Open official tutorial',
   },
   zh: {
     title: '添加快捷方式',
@@ -90,6 +90,6 @@ export const shortcutCopy = {
       windows: 'Windows · 其他浏览器',
       mac: 'Mac · Safari',
     },
-    tutorial: '查看官方教程（新标签页）',
+    tutorial: '查看官方教程',
   },
 } as const;

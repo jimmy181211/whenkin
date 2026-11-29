@@ -28,16 +28,26 @@
   margin-bottom: 8px;
 }
 .shortcut-dialog select {
+  min-width: 0;
   font-size: 14px;
+}
+.shortcut-device-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 24px;
 }
 .shortcut-tutorial {
-  margin: 22px 0 24px;
-  font-size: 14px;
-  line-height: 1.65;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 10px;
+  color: var(--primary);
+  text-decoration: none;
 }
-.shortcut-tutorial a {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.shortcut-tutorial:hover {
+  background: var(--soft);
 }
 .shortcut-dialog input {
   font-size: 12px;
@@ -46,19 +56,14 @@
   width: 100%;
   margin-top: 12px;
 }
-.shortcut-status {
+.shortcut-copy-error {
   display: block;
   font-size: 12px;
   color: var(--muted);
   line-height: 1.5;
-}
-.shortcut-status:not(:empty) {
   margin-top: 10px;
 }
 @media (max-width: 699px) {
-  .modal-backdrop.shortcut-backdrop {
-    padding: 18px;
-  }
   .shortcut-dialog {
     padding: 24px 20px;
     max-height: calc(100dvh - 36px);

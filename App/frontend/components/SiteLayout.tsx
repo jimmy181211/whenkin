@@ -104,18 +104,10 @@ function Footer({
         </nav>
         <span className="footer-copyright">
           © {new Date().getFullYear()} {LEGAL.operator}
-          <GlobeIcon />
+          <span className="footer-dot" aria-hidden="true" />
         </span>
       </footer>
       {shortcutOpen && <ShortcutDialog onClose={closeShortcut} />}
     </>
   );
-}
-
-/**
- * Small decorative footer-mark component excluded from screen-reader output.
- * @returns The styled footer-dot span.
- */
-function GlobeIcon() {
-  return <span className="footer-dot" aria-hidden="true" />;
 }

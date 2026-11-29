@@ -1,6 +1,6 @@
 import { useLanguage } from '../i18n/LanguageProvider';
 import { useId, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import ModalSurface from './ModalSurface';
 import CopyLinkControl from './CopyLinkControl';
 import {
@@ -52,36 +52,38 @@ export default function ShortcutDialog({ onClose }: { onClose: () => void }) {
       </button>
       <h2 id={`${id}-title`}>{copy.title}</h2>
       <label className="shortcut-device" htmlFor={`${id}-device`}>
-        {copy.device}
+        {copy.tutorial}
       </label>
-      <select
-        id={`${id}-device`}
-        value={device}
-        onChange={
-          /* Show the official tutorial for the chosen browser or device. */
-          (event) => setDevice(event.target.value as ShortcutDevice)
-        }
-      >
-        {shortcutDevices.map(
-          /**
-           * @returns One browser/device category in the instruction
-           * selector.
-           */
-          (value) => (
-            <option key={value} value={value}>
-              {copy.devices[value]}
-            </option>
-          ),
-        )}
-      </select>
-      <div className="shortcut-tutorial">
+      <div className="shortcut-device-row">
+        <select
+          id={`${id}-device`}
+          aria-label={copy.device}
+          value={device}
+          onChange={
+            /* Show the official tutorial for the chosen browser or device. */
+            (event) => setDevice(event.target.value as ShortcutDevice)
+          }
+        >
+          {shortcutDevices.map(
+            /**
+             * @returns One browser/device category in the instruction
+             * selector.
+             */
+            (value) => (
+              <option key={value} value={value}>
+                {copy.devices[value]}
+              </option>
+            ),
+          )}
+        </select>
         <a
-          className="button secondary"
+          className="shortcut-tutorial"
+          aria-label={copy.tutorial}
           href={shortcutTutorials[device]}
           target="_blank"
           rel="noopener noreferrer"
         >
-          {copy.tutorial}
+          <ArrowRight size={20} aria-hidden="true" />
         </a>
       </div>
       <label className="shortcut-link-label" htmlFor={`${id}-link`}>
@@ -96,9 +98,11 @@ export default function ShortcutDialog({ onClose }: { onClose: () => void }) {
         buttonClassName="shortcut-copy"
         onCopy={copyLink}
       />
-      <span className="shortcut-status" role="status">
-        {copyStatus === 'failed' ? copy.copyFailed : copyStatus === 'copied' ? copy.copied : ''}
-      </span>
+      {copyStatus === 'failed' && (
+        <span className="shortcut-copy-error" role="alert">
+          {copy.copyFailed}
+        </span>
+      )}
     </ModalSurface>
   );
 }

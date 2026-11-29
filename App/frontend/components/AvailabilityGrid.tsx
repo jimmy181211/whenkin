@@ -14,7 +14,6 @@ import type { SlotInspection } from './SlotDetails';
 import { projectWeekly } from '../../shared/weekly';
 
 const MOBILE_BREAKPOINT_PX = 700;
-const MAX_UNDO_STEPS = 20;
 
 /**
  * Calendar data, editing callbacks, and group-view controls supplied by
@@ -52,7 +51,7 @@ type Gesture = {
  * to the parent; this component does not send requests or save responses
  * itself.
  * @param selected - Saved-coordinate slot starts, in milliseconds.
- * @param onChange - Receives the complete selection after an edit or undo.
+ * @param onChange - Receives the complete selection after each edit.
  *
  * @returns The personal/group view controls and a paginated time grid with
  * selection, inspection, and shared-time highlights.
@@ -120,8 +119,20 @@ export default function AvailabilityGrid({
    * @returns A lookup from stored slot starts to available responder counts.
    */
   const counts = useMemo(
-    () => groupAvailability(event.responses, slotDuration(event)),
-    [event.responses, event.slot_minutes],
+    () =>
+      group ? groupAvailability(event.responses, slotDuration(event)) : new Map<number, number>(),
+    [group, event.responses, event.slot_minutes],
+  );
+  /** Parse shared-time boundaries once for all visible group cells. */
+  const highlightRanges = useMemo(
+    () =>
+      group
+        ? highlights.map(
+          /** Convert a saved range to millisecond bounds for repeated slot checks. */
+          ({ start, end }): [number, number] => [Date.parse(start), Date.parse(end)],
+        )
+        : [],
+    [group, highlights],
   );
   /**
    * Attach wheel handling that lets the surrounding page scroll at grid edges.
@@ -141,12 +152,8 @@ export default function AvailabilityGrid({
     // Remove wheel handling when the calendar unmounts.
     return () => element.removeEventListener('wheel', wheel);
   }, []);
-  // Copies of earlier selections, independent of the currently displayed selection.
-  const history = useRef<Set<number>[]>([]);
   // The pointer selection currently being dragged; null means no drag is active.
   const gesture = useRef<Gesture | null>(null);
-  // Updating this count redraws undo controls; changing the history ref does not.
-  const [undos, setUndos] = useState(0);
   /**
    * Find the underlying slots for a visible column/row without scanning on
    * every drag.
@@ -187,12 +194,6 @@ export default function AvailabilityGrid({
   const daysPerPage = isNarrowScreen ? 3 : 7;
   // Clamp the starting day when resizing changes how many columns fit on a page.
   const firstColumn = Math.min(page * daysPerPage, Math.max(0, grid.days.length - daysPerPage));
-
-  /** Store a copy of the selection before an edit, keeping bounded undo history. */
-  function rememberSelection() {
-    history.current = [...history.current.slice(-(MAX_UNDO_STEPS - 1)), new Set(selected)];
-    setUndos(history.current.length);
-  }
 
   /**
    * Rebuild the selection for the rectangle from the first cell to this cell.
@@ -242,7 +243,6 @@ export default function AvailabilityGrid({
     }
     const row = Number(target.dataset.row);
     const col = Number(target.dataset.col);
-    rememberSelection();
     const cells = columnCellMaps[col]?.get(grid.rows[row]?.key) || [];
     gesture.current = {
       base: new Set(selected),
@@ -280,18 +280,6 @@ export default function AvailabilityGrid({
     gesture.current = null;
   }
 
-  /** Restore the last selection through the normal draft-change callback. */
-  function undo() {
-    if (!editing) {
-      return;
-    }
-    const last = history.current.pop();
-    if (last) {
-      onChange(last);
-      setUndos(history.current.length);
-    }
-  }
-
   const cellContext: AvailabilityCellContext = {
     event,
     zone,
@@ -299,7 +287,7 @@ export default function AvailabilityGrid({
     weekly,
     group,
     selected,
-    highlights,
+    highlightRanges,
     canEdit,
     onEditBlocked,
     onInspect,
@@ -307,7 +295,6 @@ export default function AvailabilityGrid({
     counts,
     canonicalStamp,
     onChange,
-    rememberSelection,
   };
 
   return (
@@ -318,9 +305,6 @@ export default function AvailabilityGrid({
       <AvailabilityGridTools
         view={view}
         onViewChange={onViewChange}
-        editing={editing}
-        undos={undos}
-        onUndo={undo}
         zoom={zoom}
         onZoomChange={setZoom}
         paging={{

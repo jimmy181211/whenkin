@@ -75,14 +75,14 @@ export function useEventResponse(id: string) {
    */
   const applyEvent = useCallback((result: MeetingEvent) => {
     const previous = eventRef.current;
+    const current = result.responses.find(
+      /** Find the edited reply once for both schedule changes and saved revisions. */
+      (response) => response.id === editingIdRef.current,
+    );
     if (previous && previous.schedule_revision !== result.schedule_revision) {
       const value = latestDraft.current;
       // After a schedule change, only these slot starts remain valid selections.
       const allowed = new Set(allSlots(result.windows, slotDuration(result)));
-      const person = result.responses.find(
-        /** Find the edited reply in the updated event schedule. */
-        (r) => r.id === editingIdRef.current,
-      );
       const next = dirtyRef.current
         ? new Set(
           [...value.selected].filter(
@@ -90,18 +90,14 @@ export function useEventResponse(id: string) {
             (stamp) => allowed.has(stamp),
           ),
         )
-        : new Set(allSlots(person?.ranges || [], slotDuration(result)));
+        : new Set(allSlots(current?.ranges || [], slotDuration(result)));
       setSelected(next);
       latestDraft.current = { ...value, selected: next };
-      responseRevisionRef.current = person?.revision ?? 0;
+      responseRevisionRef.current = current?.revision ?? 0;
       draftVersion.current++;
       setHighlightShared(false);
       setInspection(null);
     }
-    const current = result.responses.find(
-      /** Find the latest saved version of the reply open in the editor. */
-      (response) => response.id === editingIdRef.current,
-    );
     if (
       current &&
       !dirtyRef.current &&
@@ -140,7 +136,7 @@ export function useEventResponse(id: string) {
     setError(EVENT_EXPIRED_MESSAGE);
   }, []);
 
-  useEventSync({ id, event, hasEvent, load, applyEvent, expire, setError, setUnavailableReason });
+  useEventSync({ event, hasEvent, load, applyEvent, expire, setError, setUnavailableReason });
 
   /** Reveal the name field before showing the editing reminder. */
   function requestEditing() {
@@ -192,10 +188,7 @@ export function useEventResponse(id: string) {
    * New replies use this zone; existing replies retain their recorded timezone.
    */
   function changeZone(next: string) {
-    if (switchingRef.current) {
-      return;
-    }
-    if (next === zone) {
+    if (switchingRef.current || next === zone) {
       return;
     }
     setInspection(null);
@@ -220,8 +213,7 @@ export function useEventResponse(id: string) {
     }
     const value = latestDraft.current;
     if (!value.name.trim()) {
-      setEditNotice(true);
-      void notifyRequired('Enter your name before editing availability.', nameInput.current);
+      requestEditing();
       return false;
     }
     savingRef.current = true;

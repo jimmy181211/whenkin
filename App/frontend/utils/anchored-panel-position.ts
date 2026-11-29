@@ -2,14 +2,7 @@
  * Viewport rectangle used to position a panel without reading the DOM
  * here.
  */
-export type PanelRect = {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  height: number;
-};
+export type PanelRect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
 
 /**
  * Read the visible screen bounds, including offsets caused by a mobile keyboard.

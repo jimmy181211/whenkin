@@ -1,6 +1,5 @@
 /** Loads an event, refreshes visible pages, and observes link expiry. */
 import { useEffect } from 'react';
-import { loadEvent } from '../api/load-event';
 import { ApiError } from '../api/client';
 import type { MeetingEvent } from '../../shared/types';
 
@@ -14,7 +13,6 @@ type UnavailableReason = 'expired' | 'missing';
  * checks.
  */
 type EventSyncOptions = {
-  id: string;
   event: MeetingEvent | null;
   hasEvent: boolean;
   load: () => Promise<MeetingEvent>;
@@ -33,7 +31,6 @@ type EventSyncOptions = {
  * @param applyEvent - Merge fresh data while preserving the editor's local draft.
  */
 export function useEventSync({
-  id,
   event,
   hasEvent,
   load,
@@ -43,7 +40,7 @@ export function useEventSync({
   setUnavailableReason,
 }: EventSyncOptions) {
   /**
-   * Load the event for this id and ignore responses arriving after the
+   * Load the requested event and ignore responses arriving after the
    * effect is cleaned up.
    */
   useEffect(() => {
@@ -52,7 +49,7 @@ export function useEventSync({
     // Load this event and distinguish missing, expired, and temporary failures.
     (async () => {
       try {
-        const result = await loadEvent(id);
+        const result = await load();
         if (!alive) {
           return;
         }
@@ -70,7 +67,7 @@ export function useEventSync({
     return () => {
       alive = false;
     };
-  }, [id, load, applyEvent]);
+  }, [load, applyEvent]);
   /** Watch the event deadline and cancel its timer when the deadline changes. */
   useEffect(() => {
     if (!event?.expires_at) {
@@ -111,23 +108,14 @@ export function useEventSync({
       }
     };
 
-    const timer = setInterval(
-      /* Read fresh event data every ten seconds while the page is visible. */
-      () => {
-        if (document.visibilityState === 'visible') {
-          load().then(applyEvent).catch(refreshError);
-        }
-      },
-      EVENT_REFRESH_INTERVAL_MS,
-    );
-
-    /** Refresh immediately after focus or visibility returns to the page. */
+    /** Refresh on the timer or returning focus/visibility, skipping hidden pages. */
     const refresh = () => {
       if (document.visibilityState === 'visible') {
         load().then(applyEvent).catch(refreshError);
       }
     };
 
+    const timer = setInterval(refresh, EVENT_REFRESH_INTERVAL_MS);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     // Stop polling and remove focus/visibility listeners when synchronization stops.

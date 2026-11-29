@@ -7,7 +7,6 @@ import { testClient } from './test-client';
 import { allSlots, slotDuration, slotsToRanges } from '../App/shared/time';
 import { gridModel } from '../App/frontend/utils/time';
 import { projectWeekly } from '../App/shared/weekly';
-import { groupAvailability, inspectAvailability } from '../App/frontend/utils/group-availability';
 import TimeRangePicker from '../App/frontend/components/TimeRangePicker';
 import AvailabilityGrid from '../App/frontend/components/AvailabilityGrid';
 import type { MeetingEvent } from '../App/shared/types';
@@ -114,24 +113,33 @@ it(
   },
 );
 
-/** The server, not a client field, selects the granularity of newly created events. */
-it('creates only half-hour events and rejects quarter-hour clock choices', async () => {
+/** Keep the event slot size while letting the form restrict offered clock choices. */
+it('keeps half-hour metadata without repeating the clock picker rules', async () => {
   expect((await create({ slot_minutes: 15 })).slot_minutes).toBe(30);
   for (const clock of [{ startTime: '09:15' }, { endTime: '09:45' }]) {
     const response = await request('/events', 'POST', {
-      title: 'Invalid clock',
+      title: 'Direct clock input',
       timezone: 'UTC',
       dates: ['2030-01-15'],
       startTime: '09:00',
       endTime: '10:00',
       ...clock,
     });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    const saved = (await (await request('/events/' + id)).json()) as MeetingEvent;
+    expect(saved.slot_minutes).toBe(30);
+    expect(new Date(saved.windows[0].start).toISOString().slice(11, 16)).toBe(
+      clock.startTime ?? '09:00',
+    );
+    expect(new Date(saved.windows[0].end).toISOString().slice(11, 16)).toBe(
+      clock.endTime ?? '10:00',
+    );
   }
 });
 
-/** New replies reject both short ranges and full-length ranges starting off the event grid. */
-it('enforces half-hour boundaries on both response creation and editing', async () => {
+/** Reply writes preserve database-accepted ranges without enforcing the frontend's grid. */
+it('stores off-grid availability on both response creation and editing', async () => {
   const event = await create();
   const base = `/events/${event.id}/responses`;
   const reply = { name: 'New person', timezone: 'UTC' };
@@ -139,7 +147,7 @@ it('enforces half-hour boundaries on both response creation and editing', async 
   const shifted = [{ start: '2030-01-15T09:15Z', end: '2030-01-15T09:45Z' }];
   const complete = [{ start: '2030-01-15T09:00Z', end: '2030-01-15T09:30Z' }];
   for (const ranges of [partial, shifted]) {
-    expect((await request(base, 'POST', { ...reply, ranges })).status).toBe(400);
+    expect((await request(base, 'POST', { ...reply, ranges })).status).toBe(201);
   }
   const response = await request(base, 'POST', { ...reply, ranges: complete });
   expect(response.status).toBe(201);
@@ -152,17 +160,11 @@ it('enforces half-hour boundaries on both response creation and editing', async 
         ranges: partial,
       })
     ).status,
-  ).toBe(400);
+  ).toBe(200);
   const snapshot = (await (await request('/events/' + event.id)).json()) as MeetingEvent;
-  expect(snapshot.responses).toHaveLength(1);
-  expect(new Date(snapshot.responses[0].ranges[0].end).toISOString()).toBe(
-    '2030-01-15T09:30:00.000Z',
-  );
-  const duration = slotDuration(snapshot);
-  const stamps = allSlots(snapshot.responses[0].ranges, duration);
-  expect(stamps).toHaveLength(1);
-  expect(groupAvailability(snapshot.responses, duration).get(stamps[0])).toBe(1);
-  expect(inspectAvailability(snapshot.responses, stamps, duration).available).toHaveLength(1);
+  expect(snapshot.responses).toHaveLength(3);
+  const edited = snapshot.responses.find((person) => person.id === saved.id)!;
+  expect(new Date(edited.ranges[0].end).toISOString()).toBe('2030-01-15T09:15:00.000Z');
 });
 
 /** Thirty-minute blocks remain whole and reversible when the viewer's zone is offset by :45. */

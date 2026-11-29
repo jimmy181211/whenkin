@@ -59,14 +59,15 @@ export function localDate(value: string | number, zone: string) {
 /**
  * Expand ranges into sorted, unique slot-start timestamps in milliseconds.
  * Overlapping ranges do not duplicate slots; an incomplete trailing slot is skipped.
- * Input ranges are assumed parseable; event-bound and alignment checks happen separately.
+ * Input ranges must be parseable; this function does not enforce event bounds or alignment.
  * @param duration - Milliseconds per slot; defaults to the legacy format.
  * @returns Slot starts in milliseconds, or an empty list when no complete slots exist.
  */
 export function allSlots(windows: TimeRange[], duration = SLOT): number[] {
   const result = new Set<number>();
   for (const w of windows) {
-    for (let t = Date.parse(w.start); t + duration <= Date.parse(w.end); t += duration) {
+    const end = Date.parse(w.end);
+    for (let t = Date.parse(w.start); t + duration <= end; t += duration) {
       result.add(t);
     }
   }
