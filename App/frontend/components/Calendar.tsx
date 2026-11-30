@@ -5,6 +5,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { FIRST_EVENT_DATE, LAST_EVENT_DATE, isEventDateAllowed } from '../../shared/date-limits';
 import { EVENT_INPUT_LIMITS } from '../../shared/event-input';
 import CalendarControls from './CalendarControls';
+import DayButton from './DayButton';
 
 /**
  * Return the month's first day, limited to the supported calendar range.
@@ -101,16 +102,14 @@ export default function Calendar({
             const selected = value.includes(key);
             const disabled = !isEventDateAllowed(d, today);
             const dateClasses = [
-              'calendar-day',
               d.month !== month.month ? 'other-month' : '',
               key === todayKey ? 'today' : '',
             ].join(' ');
             return (
-              <button
-                type="button"
+              <DayButton
                 key={key}
-                aria-label={key}
-                aria-pressed={selected}
+                label={key}
+                selected={selected}
                 disabled={disabled}
                 className={dateClasses}
                 onClick={
@@ -119,7 +118,7 @@ export default function Calendar({
                 }
               >
                 {d.day}
-              </button>
+              </DayButton>
             );
           },
         )}

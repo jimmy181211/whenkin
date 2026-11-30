@@ -72,7 +72,8 @@ describe('date and weekday scheduling modes', () => {
       );
       expect(html).toContain(`aria-label="${monday}" aria-pressed="true"`);
       expect(html).toContain(`aria-label="${sunday}" aria-pressed="true"`);
-      expect((html.match(/class="weekday-indicator"/g) || []).length).toBe(2);
+      expect((html.match(/class="calendar-day"/g) || []).length).toBe(7);
+      expect(html).not.toContain('weekday-indicator');
       expect(html).not.toContain('>+</span>');
       expect(html).not.toContain('calendar-grid');
       expect(html).not.toContain('2027-01-15');

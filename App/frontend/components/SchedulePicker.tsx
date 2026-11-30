@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/LanguageProvider';
 import { CalendarDays, Repeat2 } from 'lucide-react';
 import Calendar from './Calendar';
+import DayButton from './DayButton';
 
 /**
  * Selections and callbacks for switching between dated and weekly
@@ -77,11 +78,10 @@ export function WeekdayPicker(props: WeekdayPickerProps) {
             }).format(date);
             const selected = value.includes(day);
             return (
-              <button
-                type="button"
+              <DayButton
                 key={day}
-                aria-label={full}
-                aria-pressed={selected}
+                label={full}
+                selected={selected}
                 title={full}
                 onClick={
                   /* Send the updated selection to the parent component. */
@@ -89,12 +89,7 @@ export function WeekdayPicker(props: WeekdayPickerProps) {
                 }
               >
                 <span>{short}</span>
-                {selected && (
-                  <span className="weekday-indicator" aria-hidden="true">
-                    ✓
-                  </span>
-                )}
-              </button>
+              </DayButton>
             );
           },
         )}
