@@ -94,6 +94,19 @@ ingress; CD does not replace the existing proxy. Keep the public Cloudflare site
 validating EC2 staging. A Docker-hosted proxy needs shared network access to the application; its
 own `127.0.0.1` is not the EC2 host's loopback interface.
 
+With the AWS Session Manager plugin installed and your own authorized AWS profile, open a tunnel:
+
+```sh
+aws ssm start-session --target "$EC2_INSTANCE_ID" --region "$AWS_REGION" \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["3100"],"localPortNumber":["3100"]}'
+```
+
+Then visit `http://127.0.0.1:3100`. The browser address is local, but requests travel through SSM to
+the application and database on EC2. Keep the tunnel open while viewing; reopening it does not
+recreate or reset the server's database. An administrator needs Session Manager access separately
+from the GitHub CD role, which deliberately cannot start interactive sessions.
+
 ## 4. Configure GitHub once
 
 Create a GitHub Actions environment named `ec2`. Restrict its deployment branch to `feat/ec2-cd` and
@@ -107,11 +120,13 @@ use required reviewers if available on the repository's plan. Add these environm
 | `ARTIFACT_BUCKET`     | Existing private, encrypted release-transfer bucket |
 | `DEPLOY_ROOT`         | Persistent directory, for example `/opt/whenkin`    |
 
-Create an IAM role whose trust policy requires audience `sts.amazonaws.com` and exact subject
-`repo:jimmy181211/whenkin:environment:ec2`. It can send `AWS-RunShellScript` commands only to the
-selected instance, read command results, and read/write/delete only `whenkin/releases/*` in the
-chosen bucket. SSM result retrieval requires a wildcard resource; it does not permit commands on
-other instances. The existing EC2 role is unchanged.
+Create an IAM role whose trust policy requires audience `sts.amazonaws.com` and the exact GitHub
+subject for this repository's `ec2` environment. GitHub may include immutable owner/repository IDs
+in that subject; verify the actual value rather than assuming the name-only form. Do not use a
+wildcard to work around a mismatch. It can send `AWS-RunShellScript` commands only to the selected
+instance, read command results, and read/write/delete only `whenkin/releases/*` in the chosen
+bucket. SSM result retrieval requires a wildcard resource; it does not permit commands on other
+instances. The existing EC2 role is unchanged.
 
 GitHub obtains short-lived AWS credentials through OIDC. The runtime database password remains only
 on the server. The controller uploads the tested release to the private bucket and passes a
