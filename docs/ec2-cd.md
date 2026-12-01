@@ -6,16 +6,16 @@ This work lives on `feat/ec2-cd`. It does not change `main`, Cloudflare hosting,
 existing Neon production database. The current public site stores its data in Neon, not in Docker on
 this laptop. Deploying the application to EC2 does not transfer those records.
 
-The new pipeline targets an existing Linux x86-64 EC2 instance. The actual instance, EBS volume ID,
-deployment user, ingress, and backup destination must be recorded after AWS access is verified. Do
-not select an occupied server or install over an existing application without inventorying it.
+The pipeline uses an existing Linux x86-64 EC2 instance and its SSM agent. No SSH port, long-lived
+AWS access key, new EC2 instance, or replacement of the existing proxy is needed. The target's
+actual instance and EBS volume are recorded in the deployment evidence after verification.
 
 ## 1. Inspect the target before installing
 
 Record the AWS account, region, instance ID, architecture, OS, available RAM/disk, existing Docker
-stacks, listening ports, and HTTPS proxy. Confirm SSH access using an existing authorized account.
-The deploy user needs Docker access, which effectively grants host-level privileges; use a dedicated
-deployment key and restrict who can update the deployment branch and environment.
+stacks, listening ports, and HTTPS proxy. Confirm the existing SSM agent is online. SSM shell
+commands run with administrator access, so restrict who can update the deployment branch and GitHub
+environment. Inventory shared applications before adding this isolated stack.
 
 On the instance, inspect without changing services:
 
@@ -63,7 +63,7 @@ Record and verify the storage arrangement before declaring it production-ready.
 ## 3. Prepare the server-owned configuration
 
 Choose an unused application port and a dedicated directory, for example `/opt/whenkin`. Create it
-with ownership assigned to the deployment user. Releases must not contain credentials.
+with access restricted to administrators. Releases must not contain credentials.
 
 ```text
 /opt/whenkin/
@@ -80,39 +80,47 @@ Create `shared/runtime.env` on the server with mode `600` and a unique, strong p
 ```dotenv
 DB_PASSWORD=REPLACE_WITH_A_UNIQUE_STRONG_PASSWORD
 APP_PORT=3100
-PUBLIC_ORIGIN=https://your-confirmed-staging-hostname.example
-TRUST_PROXY=true
+PUBLIC_ORIGIN=http://127.0.0.1:3100
+TRUST_PROXY=false
 ```
 
 Use `TRUST_PROXY=true` only behind an inspected, trusted proxy which overwrites forwarded headers.
 For direct local HTTP testing use `false` and the matching HTTP origin. Existing PostgreSQL data
 keeps its original password; changing this file does not rotate that database role's password.
 
-The application listens on EC2 loopback at the chosen port. Configure the existing HTTPS proxy to
-forward the confirmed hostname there. No reverse proxy is installed or replaced by CD. Keep the
-current public Cloudflare site unchanged while validating EC2 staging.
+The staging application listens on EC2 loopback at the chosen port. Use an SSM port-forwarding
+session to view it locally. A later public cutover needs a confirmed hostname and inspected HTTPS
+ingress; CD does not replace the existing proxy. Keep the public Cloudflare site unchanged while
+validating EC2 staging. A Docker-hosted proxy needs shared network access to the application; its
+own `127.0.0.1` is not the EC2 host's loopback interface.
 
 ## 4. Configure GitHub once
 
 Create a GitHub Actions environment named `ec2`. Restrict its deployment branch to `feat/ec2-cd` and
-use required reviewers if available on the repository's plan. Add these environment secrets:
+use required reviewers if available on the repository's plan. Add these environment variables:
 
-| Secret            | Purpose                                                           |
-| ----------------- | ----------------------------------------------------------------- |
-| `EC2_HOST`        | Verified EC2 hostname or IPv4 address                             |
-| `EC2_USER`        | Existing authorized deployment user                               |
-| `EC2_SSH_KEY`     | Dedicated private deployment key; never a repository file         |
-| `EC2_KNOWN_HOSTS` | Server host public key, independently verified via trusted access |
+| Variable              | Purpose                                             |
+| --------------------- | --------------------------------------------------- |
+| `AWS_REGION`          | The selected instance's AWS region                  |
+| `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC deployment role                         |
+| `EC2_INSTANCE_ID`     | Only the inspected, selected EC2 instance           |
+| `ARTIFACT_BUCKET`     | Existing private, encrypted release-transfer bucket |
+| `DEPLOY_ROOT`         | Persistent directory, for example `/opt/whenkin`    |
 
-Add environment variable `DEPLOY_ROOT`, for example `/opt/whenkin`. Do not disable SSH host-key
-checking or trust a fresh network scan without verifying its fingerprint. Hosted GitHub runners must
-be able to reach this host over SSH under the organization's network policy; do not broadly open SSH
-as a shortcut. If that is not allowed, use an approved runner or SSM transport instead.
+Create an IAM role whose trust policy requires audience `sts.amazonaws.com` and exact subject
+`repo:jimmy181211/whenkin:environment:ec2`. It can send `AWS-RunShellScript` commands only to the
+selected instance, read command results, and read/write/delete only `whenkin/releases/*` in the
+chosen bucket. SSM result retrieval requires a wildcard resource; it does not permit commands on
+other instances. The existing EC2 role is unchanged.
 
-The pipeline does not need the production database password in GitHub: that stays on the EC2 host.
-It also does not require an AWS access key or a container-registry credential.
+GitHub obtains short-lived AWS credentials through OIDC. The runtime database password remains only
+on the server. The controller uploads the tested release to the private bucket and passes a
+15-minute download URL to SSM, without printing it in build logs. SSM/CloudTrail administrators may
+see the short-lived artifact URL; it contains application code and no database credentials or data.
+The object is removed after a confirmed terminal deployment result. Interrupted commands may leave
+an object behind; review stale objects under the release prefix without deleting other bucket data.
 
-After the server, storage, SSH credentials, and environment rules are verified, set repository
+After the server, storage, identity role, and environment rules are verified, set repository
 variable `EC2_CD_ENABLED=true`. Until then, pushes build and test the release but skip the remote
 deployment job. This prevents an unconfigured branch from attempting to deploy to an unknown host.
 
@@ -123,7 +131,8 @@ Push a reviewed change to `feat/ec2-cd`. `.github/workflows/ec2-cd.yml` performs
 1. Install pinned dependencies; run formatting, line-length, TypeScript, and unit checks.
 2. Build a Linux x86 Docker image tagged with the exact Git commit SHA.
 3. Upload that image and deployment files as a seven-day GitHub artifact, without runtime secrets.
-4. After the `ec2` environment gate, copy the artifact to its commit-specific EC2 release directory.
+4. After the `ec2` environment gate, use OIDC, private S3 transfer, checksum verification, and SSM
+   to copy the artifact to its commit-specific EC2 release directory.
 5. Take a server deployment lock, verify configuration, and require the fixed external data volume.
 6. Load the tested image and wait for PostgreSQL readiness.
 7. Dump the database and validate the dump archive before applying pending migrations.
