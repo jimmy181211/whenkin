@@ -9,6 +9,11 @@ release_dir=$(cd -- "$(dirname -- "$0")/.." && pwd)
 [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ "$DEPLOY_ROOT" = /* && "$DEPLOY_ROOT" != / ]] || exit 2
 deploy_root=$(realpath -e -- "$DEPLOY_ROOT")
+[[ "$deploy_root" != / ]] || exit 2
+[[ "$release_dir" = "$deploy_root/releases/$RELEASE_SHA" ]] || {
+  echo 'Release directory does not match the requested deployment root and commit.'
+  exit 2
+}
 env_file="$deploy_root/shared/runtime.env"
 [[ -f "$env_file" ]] || { echo 'Missing shared/runtime.env'; exit 2; }
 [[ "$(stat -c %a "$env_file")" = 600 ]] || { echo 'runtime.env must be mode 600'; exit 2; }
