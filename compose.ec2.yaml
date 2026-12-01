@@ -1,0 +1,21 @@
+# Overlay for the isolated EC2 stack; requires Docker Compose 2.24.4 or newer.
+services:
+  db:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a production database password}
+  migrate:
+    image: ${APP_IMAGE:?Set an immutable release image}
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:?Set a production database password}
+  app:
+    image: ${APP_IMAGE:?Set an immutable release image}
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:?Set a production database password}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the public EC2 application origin}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+
+volumes:
+  postgres-data:
+    external: true
+    name: whenkin_ec2_postgres_data

@@ -1,5 +1,7 @@
 # Deployment and handoff
 
+For the isolated EC2 continuous-deployment branch, see [EC2 CD walkthrough](ec2-cd.md).
+
 For deployment to an organization's Cloudflare Workers account and a `workers.dev` address, see
 [Cloudflare deployment](cloudflare.md). The EC2 instructions below remain available as an
 alternative.

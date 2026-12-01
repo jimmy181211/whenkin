@@ -1,0 +1,85 @@
+name: Deploy EC2 branch
+on:
+  push:
+    branches: [feat/ec2-cd]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: whenkin-ec2
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/feat/ec2-cd'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check && pnpm check:lines && pnpm run check && pnpm test
+      - name: Build the immutable Linux x86 image
+        run: docker build -f infra/Dockerfile -t "whenkin:$GITHUB_SHA" .
+      - name: Verify deployment and data persistence on disposable Docker storage
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: bash tests/ec2-deploy-smoke.sh
+      - name: Bundle the exact image and deployment files
+        run: |
+          mkdir bundle
+          docker save "whenkin:$GITHUB_SHA" | gzip > bundle/image.tar.gz
+          cp compose.yaml compose.ec2.yaml bundle/
+          mkdir bundle/infra
+          cp infra/ec2-deploy.sh bundle/infra/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ec2-release
+          path: bundle/
+          retention-days: 7
+  deploy:
+    needs: build
+    if: vars.EC2_CD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ec2
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+      EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+      EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+      DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ec2-release
+          path: bundle
+      - name: Validate deployment settings and prepare SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${EC2_HOST:?Missing EC2_HOST}" "${EC2_USER:?Missing EC2_USER}"
+          : "${EC2_SSH_KEY:?Missing EC2_SSH_KEY}" "${EC2_KNOWN_HOSTS:?Missing EC2_KNOWN_HOSTS}"
+          [[ "$EC2_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
+          [[ "$EC2_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$DEPLOY_ROOT" =~ ^/[a-zA-Z0-9/_-]+$ && "$DEPLOY_ROOT" != / ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Transfer and deploy this commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$EC2_USER@$EC2_HOST"
+          release="$DEPLOY_ROOT/releases/$GITHUB_SHA"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$target" "mkdir -p '$release'"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes -r bundle/. "$target:$release/"
+          remote="DEPLOY_ROOT='$DEPLOY_ROOT' RELEASE_SHA='$GITHUB_SHA'"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$target" \
+            "$remote bash '$release/infra/ec2-deploy.sh'"
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts
