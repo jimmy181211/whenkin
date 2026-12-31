@@ -29,5 +29,11 @@ export function webManifest(page: unknown) {
  * @returns HTML with its manifest link targeting the safe shortcut launch path.
  */
 export function documentWithManifest(html: string, pathname: string) {
+  // Only the four public pages have a canonical. Event and error pages retain their own HTML.
+  const path = pathname.replace(/\/$/, '') || '/';
+  if (['/', '/how-it-works', '/terms', '/privacy'].includes(path)) {
+    const canonical = `<link rel="canonical" href="https://whenkin.ucsd-cssa.com${path}" />`;
+    html = html.replace('</head>', canonical + '\n</head>');
+  }
   return html.replace('href="/site.webmanifest"', `href="${shortcutManifestHref(pathname)}"`);
 }
